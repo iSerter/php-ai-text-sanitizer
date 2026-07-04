@@ -1,0 +1,32 @@
+{
+    "name": "iserter/php-ai-text-sanitizer",
+    "description": "A dependency-free PHP library that detects and removes invisible watermarks and normalizes tell-tale typography from AI-generated text.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.1",
+        "ext-mbstring": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "iSerter\\AiTextSanitizer\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "iSerter\\AiTextSanitizer\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "optimize-autoloader": true
+    },
+    "authors": [
+        {
+            "name": "Ilyas Serter"
+        }
+    ]
+}

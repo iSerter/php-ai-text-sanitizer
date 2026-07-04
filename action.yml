@@ -1,0 +1,96 @@
+name: 'AI Text Sanitizer'
+description: 'Detect and remove invisible watermarks from AI-generated text'
+author: 'Ilyas Serter'
+branding:
+  icon: 'eye-off'
+  color: 'purple'
+
+inputs:
+  text:
+    description: 'Text to sanitize. If omitted, reads from STDIN.'
+    required: false
+
+  detect:
+    description: 'Only detect suspicious characters without sanitizing.'
+    required: false
+    default: 'false'
+
+  json:
+    description: 'Output results as JSON.'
+    required: false
+    default: 'false'
+
+  # --- On-by-default removals (pass false to disable) ---
+  remove_zero_width:
+    description: 'Remove zero-width characters.'
+    required: false
+    default: 'true'
+  remove_bidi:
+    description: 'Remove bidirectional text control characters.'
+    required: false
+    default: 'true'
+  remove_invisible_math:
+    description: 'Remove invisible math characters.'
+    required: false
+    default: 'true'
+  remove_variation_selectors:
+    description: 'Remove variation selectors.'
+    required: false
+    default: 'true'
+  remove_tag_chars:
+    description: 'Remove tag characters.'
+    required: false
+    default: 'true'
+  remove_format_chars:
+    description: 'Remove format characters.'
+    required: false
+    default: 'true'
+  remove_braille_blank:
+    description: 'Remove Braille blank pattern.'
+    required: false
+    default: 'true'
+  strip_control:
+    description: 'Strip control characters.'
+    required: false
+    default: 'true'
+  normalize_spaces:
+    description: 'Normalize unicode spaces to regular spaces.'
+    required: false
+    default: 'true'
+  normalize_line_separators:
+    description: 'Normalize line separators.'
+    required: false
+    default: 'true'
+
+  # --- Off-by-default normalizations (pass true to enable) ---
+  normalize_smart_quotes:
+    description: 'Convert smart quotes to straight quotes.'
+    required: false
+    default: 'false'
+  normalize_dashes:
+    description: 'Normalize dashes to standard hyphens.'
+    required: false
+    default: 'false'
+  normalize_ellipsis:
+    description: 'Normalize ellipsis characters.'
+    required: false
+    default: 'false'
+  collapse_whitespace:
+    description: 'Collapse multiple whitespace into single spaces.'
+    required: false
+    default: 'false'
+  trim:
+    description: 'Trim leading/trailing whitespace.'
+    required: false
+    default: 'false'
+
+outputs:
+  text:
+    description: 'Sanitized (or original, if detect-only) text.'
+  is_clean:
+    description: 'true if no watermarks were found, false otherwise.'
+
+runs:
+  using: 'docker'
+  image: 'Dockerfile'
+  entrypoint: '/app/entrypoint.sh'

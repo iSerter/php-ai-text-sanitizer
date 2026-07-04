@@ -1,0 +1,195 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use iSerter\AiTextSanitizer\AITextSanitizer;
+use iSerter\AiTextSanitizer\CharacterRegistry;
+use iSerter\AiTextSanitizer\DetectionResult;
+use iSerter\AiTextSanitizer\Finding;
+use iSerter\AiTextSanitizer\SanitizationResult;
+
+// --- Autoload: prefer Composer, fall back to manual ---
+$autoload = __DIR__ . '/../vendor/autoload.php';
+if (file_exists($autoload)) {
+    require $autoload;
+} else {
+    $dir = __DIR__ . '/../src';
+    foreach (['CharacterRegistry', 'Finding', 'DetectionResult', 'SanitizationResult', 'AITextSanitizer'] as $class) {
+        require $dir . '/' . $class . '.php';
+    }
+}
+
+// ---------------------------------------------------------------------------
+//  Option parsing
+// ---------------------------------------------------------------------------
+
+const EXIT_CLEAN   = 0;
+const EXIT_DIRTY   = 1;
+const EXIT_ERROR   = 2;
+
+// Options that are ON by default — CLI supplies --no-<key> to turn OFF.
+const ON_BY_DEFAULT = [
+    'remove_zero_width',
+    'remove_bidi',
+    'remove_invisible_math',
+    'remove_variation_selectors',
+    'remove_tag_chars',
+    'remove_format_chars',
+    'remove_braille_blank',
+    'strip_control',
+    'normalize_spaces',
+    'normalize_line_separators',
+];
+
+// Options that are OFF by default — CLI supplies --<key> to turn ON.
+const OFF_BY_DEFAULT = [
+    'normalize_smart_quotes',
+    'normalize_dashes',
+    'normalize_ellipsis',
+    'collapse_whitespace',
+    'trim',
+];
+
+$help = <<<HELP
+Usage: sanitize [OPTIONS] [TEXT...]
+
+  Sanitize AI-generated text by removing invisible watermarks and normalizing
+  typography.
+
+  If TEXT arguments are given, they are joined with spaces and processed.
+  Otherwise, reads from STDIN.
+
+Options:
+  --detect             Only detect suspicious characters (don't sanitize)
+  --json               Output results as JSON
+  --help               Show this help message
+
+  Disable default removals (on by default):
+HELP;
+
+foreach (ON_BY_DEFAULT as $opt) {
+    $flag = '--no-' . str_replace('_', '-', $opt);
+    $help .= sprintf("\n    %-30s Disable %s", $flag, $opt);
+}
+
+$help .= "\n\n  Enable optional normalizations (off by default):\n";
+
+foreach (OFF_BY_DEFAULT as $opt) {
+    $flag = '--' . str_replace('_', '-', $opt);
+    $help .= sprintf("\n    %-30s Enable %s", $flag, $opt);
+}
+
+$help .= <<<HELP
+
+Exit codes:
+  0  Text is clean (no watermarks found)
+  1  Watermarks found
+  2  Error (invalid options, etc.)
+
+HELP;
+
+// Parse arguments
+$mode     = 'sanitize';  // 'sanitize' | 'detect'
+$json     = false;
+$options  = [];
+$textArgs = [];
+
+$args = array_slice($argv, 1);
+
+foreach ($args as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo $help;
+        exit(EXIT_CLEAN);
+    }
+    if ($arg === '--detect') {
+        $mode = 'detect';
+        continue;
+    }
+    if ($arg === '--json') {
+        $json = true;
+        continue;
+    }
+    if (str_starts_with($arg, '--')) {
+        $flag = substr($arg, 2);
+
+        // --no-<option>
+        if (str_starts_with($flag, 'no-')) {
+            $key = str_replace('-', '_', substr($flag, 3));
+            if (!in_array($key, ON_BY_DEFAULT, true)) {
+                fwrite(STDERR, "Unknown option: $arg\n");
+                exit(EXIT_ERROR);
+            }
+            $options[$key] = false;
+            continue;
+        }
+
+        // --<option>
+        $key = str_replace('-', '_', $flag);
+        if (!in_array($key, OFF_BY_DEFAULT, true)) {
+            fwrite(STDERR, "Unknown option: $arg\n");
+            exit(EXIT_ERROR);
+        }
+        $options[$key] = true;
+        continue;
+    }
+
+    $textArgs[] = $arg;
+}
+
+// Read input
+if ($textArgs !== []) {
+    $input = implode(' ', $textArgs);
+} else {
+    $input = stream_get_contents(STDIN);
+    if ($input === false || $input === '') {
+        fwrite(STDERR, "No input provided.\n");
+        exit(EXIT_ERROR);
+    }
+}
+
+// Process
+try {
+    $sanitizer = new AITextSanitizer($options);
+} catch (\InvalidArgumentException $e) {
+    fwrite(STDERR, $e->getMessage() . "\n");
+    exit(EXIT_ERROR);
+}
+
+if ($mode === 'detect') {
+    $report = $sanitizer->detect($input);
+
+    if ($json) {
+        echo json_encode($report->toArray(), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) . "\n";
+    } else {
+        echo $report->summary() . "\n";
+        foreach ($report->getFindings() as $finding) {
+            printf(
+                "  %-8s %-30s [%s] x%d at %s\n",
+                $finding->notation(),
+                $finding->name,
+                $finding->category,
+                $finding->count,
+                implode(',', $finding->offsets)
+            );
+        }
+    }
+
+    exit($report->isClean() ? EXIT_CLEAN : EXIT_DIRTY);
+}
+
+// Sanitize mode
+$result = $sanitizer->clean($input);
+
+if ($json) {
+    echo json_encode([
+        'original' => $input,
+        'text'     => $result->getText(),
+        'report'   => $result->getReport()->toArray(),
+    ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) . "\n";
+} else {
+    echo $result->getText();
+}
+
+$hasFindings = $result->getReport()->totalCount() > 0;
+exit($hasFindings ? EXIT_DIRTY : EXIT_CLEAN);
