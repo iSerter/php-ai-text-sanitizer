@@ -10,6 +10,9 @@
     "require-dev": {
         "phpunit/phpunit": "^11.0"
     },
+    "suggest": {
+        "ext-intl": "Needed for homoglyph normalization"
+    },
     "autoload": {
         "psr-4": {
             "iSerter\\AiTextSanitizer\\": "src/"

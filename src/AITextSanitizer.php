@@ -56,6 +56,11 @@ final class AITextSanitizer
         'remove_braille_blank'       => true,  // U+2800 BRAILLE PATTERN BLANK
         'strip_control'              => true,  // stray C0/C1 controls (keeps TAB/LF/CR)
 
+        // --- AI Artifacts & Advanced Watermarks (opt-in) ---
+        'keep_emoji'                 => true,  // preserve ZWJ and variation selectors within emoji sequences
+        'remove_citations'           => false, // remove AI-generated citations like (oaicite:1) or 【13†source】
+        'normalize_homoglyphs'       => false, // apply NFKC normalization to neutralize homoglyphs
+
         // --- Whitespace normalization (on by default) ---
         'normalize_spaces'           => true,  // NBSP, narrow NBSP, em space, ... -> " "
         'normalize_line_separators'  => true,  // U+2028 -> "\n", U+2029 -> "\n\n"
@@ -154,6 +159,32 @@ final class AITextSanitizer
             return '';
         }
 
+        if ($this->options['normalize_homoglyphs'] && class_exists(\Normalizer::class)) {
+            $normalized = \Normalizer::normalize($text, \Normalizer::FORM_KC);
+            if ($normalized !== false) {
+                $text = $normalized;
+            }
+        }
+
+        if ($this->options['remove_citations']) {
+            $text = $this->pregReplace('/\(oaicite:\d+\)\{index=\d+\}/u', '', $text);
+            $text = $this->pregReplace('/【.*?】/u', '', $text);
+        }
+
+        $emojiPlaceholders = [];
+        if ($this->options['keep_emoji']) {
+            // Extract emojis containing ZWJ or Variation Selectors so they survive sanitization
+            $text = preg_replace_callback(
+                '/(?![A-Za-z0-9])\p{Emoji}[\p{Emoji_Modifier}\x{FE0F}\x{200D}\p{Emoji}\x{E0020}-\x{E007F}]*/u',
+                static function (array $m) use (&$emojiPlaceholders): string {
+                    $key = '___EMJ_' . count($emojiPlaceholders) . '___';
+                    $emojiPlaceholders[$key] = $m[0];
+                    return $key;
+                },
+                $text
+            ) ?? $text;
+        }
+
         // 1. Remove invisible / watermark characters in a single pass.
         $removalCategories = array_values(array_filter(
             self::REMOVAL_CATEGORIES,
@@ -162,6 +193,10 @@ final class AITextSanitizer
         $class = CharacterRegistry::characterClass($removalCategories);
         if ($class !== null) {
             $text = $this->pregReplace('/' . $class . '/u', '', $text);
+        }
+
+        if ($this->options['keep_emoji'] && $emojiPlaceholders !== []) {
+            $text = str_replace(array_keys($emojiPlaceholders), array_values($emojiPlaceholders), $text);
         }
 
         // 2. Normalize unusual spaces to a plain U+0020 space.
@@ -298,6 +333,15 @@ final class AITextSanitizer
     public function isClean(string $text, ?array $categories = null): bool
     {
         return $this->detect($text, $categories)->isClean();
+    }
+
+    /**
+     * Checks if the text has mixed scripts (e.g., Latin mixed with Cyrillic/Greek) 
+     * within the same word, which is a strong indicator of homoglyph watermarking.
+     */
+    public function hasPotentialHomoglyphs(string $text): bool
+    {
+        return (bool) preg_match('/(?:[a-zA-Z][\p{Cyrillic}\p{Greek}])|(?:[\p{Cyrillic}\p{Greek}][a-zA-Z])/u', $text);
     }
 
     // ------------------------------------------------------------------ //

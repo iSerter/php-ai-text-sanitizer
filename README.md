@@ -79,6 +79,9 @@ if ($report->hasWatermarks()) {
 | `remove_format_chars` | `true` | Remove soft hyphen, CGJ, Hangul fillers, interlinear annotations, etc. |
 | `remove_braille_blank` | `true` | Remove `U+2800` BRAILLE PATTERN BLANK. |
 | `strip_control` | `true` | Remove stray C0/C1 control characters (keeps TAB, LF, CR). |
+| `keep_emoji` | `true` | Preserve ZWJ and variation selectors when they are part of a valid emoji sequence. |
+| `remove_citations` | `false` | Remove AI-generated citations like `(oaicite:5){index=5}` or `【13†source】`. |
+| `normalize_homoglyphs` | `false` | Apply NFKC normalization to neutralize visually identical homoglyphs (requires `ext-intl`). |
 | `normalize_spaces` | `true` | Fold unusual spaces (NBSP, thin space, ideographic space, …) to `U+0020`. |
 | `normalize_line_separators` | `true` | `U+2028` → `\n`, `U+2029` → `\n\n`. |
 | `normalize_smart_quotes` | `false` | Curly/angle quotes → straight `'` and `"`. |

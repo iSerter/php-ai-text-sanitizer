@@ -369,6 +369,56 @@ final class AITextSanitizerTest extends TestCase
     }
 
     // ------------------------------------------------------------------ //
+    //  AI Artifacts & Advanced Watermarks (opt-in/defaults)               //
+    // ------------------------------------------------------------------ //
+
+    public function test_sanitize_keeps_emoji_by_default(): void
+    {
+        $sanitizer = new AITextSanitizer();
+        $text = "Family 👨‍👩‍👧‍👦 and flag 🏳️‍🌈. Also 2\u{200D}0 is watermarked!";
+        // The family and flag are kept intact. The 2\u{200D}0 should have the ZWJ stripped
+        // because numbers are not fully extracted as emojis without variation selectors
+        $expected = "Family 👨‍👩‍👧‍👦 and flag 🏳️‍🌈. Also 20 is watermarked!";
+        self::assertSame($expected, $sanitizer->sanitize($text));
+    }
+
+    public function test_sanitize_strips_emoji_zwj_when_keep_emoji_is_false(): void
+    {
+        $sanitizer = new AITextSanitizer(['keep_emoji' => false]);
+        $text = "Family 👨‍👩‍👧‍👦"; // ZWJ is U+200D
+        $expected = "Family 👨👩👧👦"; // The ZWJs are stripped
+        self::assertSame($expected, $sanitizer->sanitize($text));
+    }
+
+    public function test_sanitize_removes_citations_when_enabled(): void
+    {
+        $sanitizer = new AITextSanitizer(['remove_citations' => true]);
+        $text = "Here is some text (oaicite:5){index=5} and more text 【13†source】.";
+        $expected = "Here is some text  and more text .";
+        self::assertSame($expected, $sanitizer->sanitize($text));
+    }
+
+    public function test_sanitize_normalizes_homoglyphs_when_enabled(): void
+    {
+        if (!class_exists(\Normalizer::class)) {
+            $this->markTestSkipped('intl extension not installed.');
+        }
+
+        $sanitizer = new AITextSanitizer(['normalize_homoglyphs' => true]);
+        $text = "ℌello"; // \u210C (BLACK-LETTER CAPITAL H)
+        $expected = "Hello";
+        self::assertSame($expected, $sanitizer->sanitize($text));
+    }
+
+    public function test_has_potential_homoglyphs(): void
+    {
+        $sanitizer = new AITextSanitizer();
+        // Mixed Cyrillic and Latin
+        self::assertTrue($sanitizer->hasPotentialHomoglyphs("aаb")); // a (Latin), а (Cyrillic), b (Latin)
+        self::assertFalse($sanitizer->hasPotentialHomoglyphs("aab")); // all Latin
+    }
+
+    // ------------------------------------------------------------------ //
     //  Malformed UTF-8 robustness                                         //
     // ------------------------------------------------------------------ //
 
