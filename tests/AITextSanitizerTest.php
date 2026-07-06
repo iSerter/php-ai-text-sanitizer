@@ -38,6 +38,12 @@ final class AITextSanitizerTest extends TestCase
         new AITextSanitizer(['foo' => true, 'bar' => false]);
     }
 
+    public function test_clean_text_throws_exception_on_invalid_options(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        AITextSanitizer::clean_text('text', ['invalid_opt' => true]);
+    }
+
     public function test_option_override_applied(): void
     {
         $s1 = new AITextSanitizer();
@@ -350,6 +356,18 @@ final class AITextSanitizerTest extends TestCase
         self::assertFalse($sanitizer->isClean("a\u{200B}b"));
     }
 
+    public function test_isClean_with_explicit_categories(): void
+    {
+        $sanitizer = new AITextSanitizer();
+        $text = "\u{201C}hello\u{201D}"; // smart quotes
+
+        // Default doesn't check smart quotes
+        self::assertTrue($sanitizer->isClean($text));
+
+        // Explicit check
+        self::assertFalse($sanitizer->isClean($text, [\iSerter\AiTextSanitizer\CharacterRegistry::CAT_SMART_QUOTE]));
+    }
+
     // ------------------------------------------------------------------ //
     //  clean_text (static convenience)                                    //
     // ------------------------------------------------------------------ //
@@ -382,6 +400,16 @@ final class AITextSanitizerTest extends TestCase
         self::assertSame($expected, $sanitizer->sanitize($text));
     }
 
+    public function test_sanitize_keeps_complex_emoji_sequences(): void
+    {
+        $sanitizer = new AITextSanitizer();
+        // Technologist emoji sequence: Man (U+1F468) + ZWJ (U+200D) + Laptop (U+1F4BB)
+        // Ensure the ZWJ within the emoji is preserved, while an external one is removed.
+        $text = "Coder 👨‍💻.\u{200D}";
+        $expected = "Coder 👨‍💻.";
+        self::assertSame($expected, $sanitizer->sanitize($text));
+    }
+
     public function test_sanitize_strips_emoji_zwj_when_keep_emoji_is_false(): void
     {
         $sanitizer = new AITextSanitizer(['keep_emoji' => false]);
@@ -395,6 +423,14 @@ final class AITextSanitizerTest extends TestCase
         $sanitizer = new AITextSanitizer(['remove_citations' => true]);
         $text = "Here is some text (oaicite:5){index=5} and more text 【13†source】.";
         $expected = "Here is some text  and more text .";
+        self::assertSame($expected, $sanitizer->sanitize($text));
+    }
+
+    public function test_sanitize_removes_citations_precise_format(): void
+    {
+        $sanitizer = new AITextSanitizer(['remove_citations' => true]);
+        $text = "Test (oaicite:999){index=999} and (oaicite:12){index=34} formats.";
+        $expected = "Test  and  formats.";
         self::assertSame($expected, $sanitizer->sanitize($text));
     }
 
@@ -413,9 +449,15 @@ final class AITextSanitizerTest extends TestCase
     public function test_has_potential_homoglyphs(): void
     {
         $sanitizer = new AITextSanitizer();
-        // Mixed Cyrillic and Latin
+
+        // Mixed scripts (should flag as potential homoglyphs)
         self::assertTrue($sanitizer->hasPotentialHomoglyphs("aаb")); // a (Latin), а (Cyrillic), b (Latin)
+        self::assertTrue($sanitizer->hasPotentialHomoglyphs("aαb")); // a (Latin), α (Greek), b (Latin)
+
+        // Single scripts (should not flag)
         self::assertFalse($sanitizer->hasPotentialHomoglyphs("aab")); // all Latin
+        self::assertFalse($sanitizer->hasPotentialHomoglyphs("абв")); // all Cyrillic
+        self::assertFalse($sanitizer->hasPotentialHomoglyphs("αβγ")); // all Greek
     }
 
     // ------------------------------------------------------------------ //

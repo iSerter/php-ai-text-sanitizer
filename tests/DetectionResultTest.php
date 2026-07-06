@@ -102,6 +102,19 @@ final class DetectionResultTest extends TestCase
         self::assertSame(0x200B, $arr['findings'][0]['codepoint']);
     }
 
+    public function test_toArray_on_clean_result(): void
+    {
+        $result = new DetectionResult([], 42);
+
+        $arr = $result->toArray();
+
+        self::assertTrue($arr['clean']);
+        self::assertSame(0, $arr['total']);
+        self::assertSame(42, $arr['length']);
+        self::assertSame([], $arr['categories']);
+        self::assertSame([], $arr['findings']);
+    }
+
     private function makeFinding(
         int $codepoint = 0x200B,
         string $name = 'test',

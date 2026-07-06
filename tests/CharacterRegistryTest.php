@@ -47,6 +47,18 @@ final class CharacterRegistryTest extends TestCase
         self::assertStringContainsString('\x{2026}', $class);
     }
 
+    public function test_characterClass_ignores_unknown_categories(): void
+    {
+        $class = CharacterRegistry::characterClass([
+            CharacterRegistry::CAT_ZERO_WIDTH,
+            'unknown_category',
+        ]);
+
+        self::assertNotNull($class);
+        self::assertStringContainsString('\x{200B}', $class);
+        self::assertStringNotContainsString('unknown_category', $class);
+    }
+
     // ------------------------------------------------------------------ //
     //  categoryOf                                                         //
     // ------------------------------------------------------------------ //
@@ -86,7 +98,8 @@ final class CharacterRegistryTest extends TestCase
         yield 'language tag' => [0xE0001, CharacterRegistry::CAT_TAG];
         yield 'tag space' => [0xE0020, CharacterRegistry::CAT_TAG];
         yield 'tag A' => [0xE0041, CharacterRegistry::CAT_TAG];
-        yield 'tag delete' => [0xE007F, CharacterRegistry::CAT_TAG];
+        yield 'tag exact start' => [0xE0000, CharacterRegistry::CAT_TAG];
+        yield 'tag exact end' => [0xE007F, CharacterRegistry::CAT_TAG];
 
         yield 'soft hyphen' => [0x00AD, CharacterRegistry::CAT_FORMAT];
         yield 'CGJ' => [0x034F, CharacterRegistry::CAT_FORMAT];
@@ -147,18 +160,27 @@ final class CharacterRegistryTest extends TestCase
         yield 'minus' => [0x2212, CharacterRegistry::CAT_DASH];
 
         yield 'ellipsis' => [0x2026, CharacterRegistry::CAT_ELLIPSIS];
+
+        yield 'control NUL' => [0x0000, CharacterRegistry::CAT_CONTROL];
+        yield 'control US' => [0x001F, CharacterRegistry::CAT_CONTROL];
+        yield 'control DEL' => [0x007F, CharacterRegistry::CAT_CONTROL];
+        yield 'control APC' => [0x009F, CharacterRegistry::CAT_CONTROL];
     }
 
     /** @return iterable<string, array{int}> */
     public static function categoryOfNullProvider(): iterable
     {
         yield 'space' => [0x0020];
+        yield 'space exact bound' => [0x0020];
+        yield 'tilde exact bound' => [0x007E];
         yield 'tab' => [0x0009];
         yield 'LF' => [0x000A];
         yield 'CR' => [0x000D];
         yield 'letter A' => [0x0041];
         yield 'CJK ideograph' => [0x4E00];
         yield 'emoji' => [0x1F600];
+        yield 'tag out of bound low' => [0xDFFFF];
+        yield 'tag out of bound high' => [0xE0080];
     }
 
     #[DataProvider('categoryOfProvider')]
